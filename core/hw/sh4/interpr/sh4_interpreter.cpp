@@ -100,7 +100,11 @@ void Sh4Interpreter::Start()
 void Sh4Interpreter::Stop()
 {
 	ctx->CpuRunning = false;
+	// Standalone quick saves must let the current timeslice finish.
+	// Clearing its budget here discards guest cycles during a pause.
+#ifndef F355_STANDALONE
 	ctx->cycle_counter = 0;
+#endif
 }
 
 void Sh4Interpreter::Step()
