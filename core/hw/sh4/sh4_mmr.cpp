@@ -16,7 +16,13 @@
 #include <array>
 #include <map>
 
+#ifdef F355_STANDALONE
+#include "debug/f355_onchip.h"
+// Reset and serialize the same bytes as the standalone CPU.
+static auto& OnChipRAM = f355::onChip::bytes;
+#else
 static std::array<u8, 0x2000> OnChipRAM;	// 8 KB
+#endif
 
 //All registers are 4 byte aligned
 
@@ -557,6 +563,7 @@ void DYNACALL WriteMem_p4mmr(u32 addr, T data)
 //On Chip Ram
 //***********
 
+#ifndef F355_STANDALONE
 inline static u32 onChipRamOffset(u32 addr) {
 	return ((addr >> (CCN_CCR.OIX == 1 ? 13 : 1)) & 0x1000) | (addr & 0xfff);
 }
@@ -579,6 +586,7 @@ void DYNACALL WriteMem_area7_OCR(u32 addr, T data)
 	else
 		INFO_LOG(SH4, "On Chip Ram Write, but OCR is disabled. addr %x", addr);
 }
+#endif
 
 //Init/Res/Term
 void sh4_mmr_init()
@@ -634,12 +642,14 @@ void sh4_mmr_term()
 }
 
 // AREA 7
+#ifndef F355_STANDALONE
 void map_area7()
 {
 	// on-chip RAM: 7C000000-7FFFFFFF
 	addrspace::handler area7_ocr_handler = addrspaceRegisterHandlerTemplate(ReadMem_area7_OCR, WriteMem_area7_OCR);
 	addrspace::mapHandler(area7_ocr_handler, 0x7C, 0x7F);
 }
+#endif
 
 // P4
 void map_p4()
