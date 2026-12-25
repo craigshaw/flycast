@@ -18,6 +18,7 @@
 
 #ifdef F355_STANDALONE
 #include "debug/f355_control_registers.h"
+#include "debug/f355_arrays.h"
 #include "debug/f355_onchip.h"
 // Reset and serialize the same bytes as the standalone CPU.
 static auto& OnChipRAM = f355::onChip::bytes;
@@ -184,8 +185,6 @@ static const char *regName(u32 paddr)
 	else
 		return it->second;
 }
-
-#endif
 
 //Region P4
 //Read P4
@@ -392,7 +391,6 @@ void DYNACALL WriteMem_P4(u32 addr,T data)
 //**Area  7**
 //***********
 
-#ifndef F355_STANDALONE
 #define OUT_OF_RANGE(reg) INFO_LOG(SH4, "Out of range on register %s index %x", reg, addr)
 #define A7_REG_HASH(addr) (((addr) >> 16) & 0x1FFF)
 
@@ -676,13 +674,14 @@ void map_p4()
 	addrspace::mapBlock(p_sh4rcb->cntx.sq_buffer, 0xE2, 0xE2, 63);
 	addrspace::mapBlock(p_sh4rcb->cntx.sq_buffer, 0xE3, 0xE3, 63);
 
+#ifdef F355_STANDALONE
+	f355::arrays::map();
+	f355::control::mapRegisters();
+#else
 	// sh4 IC, OC and TLB arrays
 	addrspace::handler p4arrays_handler = addrspaceRegisterHandlerTemplate(ReadMem_P4, WriteMem_P4);
 	addrspace::mapHandler(p4arrays_handler, 0xF0, 0xF7);
 	// sh4 system registers
-#ifdef F355_STANDALONE
-	f355::control::mapRegisters();
-#else
 	addrspace::handler p4mmr_handler = addrspaceRegisterHandlerTemplate(ReadMem_p4mmr, WriteMem_p4mmr);
 	addrspace::mapHandler(p4mmr_handler, 0xFF, 0xFF);
 #endif
@@ -706,8 +705,12 @@ void serialize(Serializer& ser)
 	ser << SCI;
 	ser << SCIF;
 	SCIFSerialPort::Instance().serialize(ser);
+#ifdef F355_STANDALONE
+	f355::arrays::save(ser);
+#else
 	icache.Serialize(ser);
 	ocache.Serialize(ser);
+#endif
 
 	if (!ser.rollback())
 		mem_b.serialize(ser);
@@ -735,8 +738,12 @@ void deserialize(Deserializer& deser)
 	deser >> SCIF;
 
 	SCIFSerialPort::Instance().deserialize(deser);
+#ifdef F355_STANDALONE
+	f355::arrays::load(deser);
+#else
 	icache.Deserialize(deser);
 	ocache.Deserialize(deser);
+#endif
 
 	if (!deser.rollback())
 		mem_b.deserialize(deser);
