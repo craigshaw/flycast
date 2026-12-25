@@ -24,6 +24,11 @@
 
 #include <ctime>
 
+#if defined(F355_STANDALONE) && !defined(STRICT_MODE)
+#include "debug/f355_audio_dma.h"
+#define F355_AUDIO_DMA
+#endif
+
 namespace aica
 {
 
@@ -223,6 +228,7 @@ void termRtc()
 	rtc_schid = -1;
 }
 
+#ifndef F355_AUDIO_DMA
 static int dma_end_sched(int tag, int cycles, int jitter, void *arg)
 {
 	u32 len = SB_ADLEN & 0x7FFFFFFF;
@@ -244,6 +250,7 @@ static int dma_end_sched(int tag, int cycles, int jitter, void *arg)
 
 	return 0;
 }
+#endif
 
 static bool check_STAG(u32 addr)
 {
@@ -345,6 +352,7 @@ void Write_DmaStart(u32 addr, u32 data)
 	asic_RaiseInterrupt(interrupt);
 }
 
+#ifndef F355_AUDIO_DMA
 static void Write_SB_ADST(u32 addr, u32 data)
 {
 	//0x005F7800	SB_ADSTAG	RW	AICA:G2-DMA G2 start address 
@@ -431,6 +439,7 @@ static u32 Read_SB_ADST(u32 addr)
 		return SB_ADST;
 	}
 }
+#endif
 
 template<u32 STAG, HollyInterruptID iainterrupt, const char *LogTag>
 void Write_SB_STAG(u32 addr, u32 data)
@@ -474,9 +483,11 @@ void sbInit()
 	// G2-DMA registers
 
 	// AICA
+#ifndef F355_AUDIO_DMA
 	hollyRegs.setHandlers<SB_ADST_addr>(Read_SB_ADST, Write_SB_ADST);
 	hollyRegs.setWriteHandler<SB_ADSTAR_addr>(Write_SB_STAR<SB_ADSTAR_addr, holly_AICA_ILLADDR, AICA_TAG>);
 	hollyRegs.setWriteHandler<SB_ADSTAG_addr>(Write_SB_STAG<SB_ADSTAG_addr, holly_AICA_ILLADDR, AICA_TAG>);
+#endif
 
 	// G2 Ext device #1
 	hollyRegs.setWriteHandler<SB_E1ST_addr>(Write_DmaStart<SB_E1EN_addr, SB_E1ST_addr, SB_E1STAR_addr, SB_E1STAG_addr, SB_E1LEN_addr,
@@ -498,7 +509,11 @@ void sbInit()
 
 	hollyRegs.setWriteOnly<SB_G2APRO_addr>(Write_SB_G2APRO);
 
+#ifdef F355_AUDIO_DMA
+	dma_sched_id = f355::audio::installDma();
+#else
 	dma_sched_id = sh4_sched_register(0, &dma_end_sched);
+#endif
 }
 
 void sbReset(bool hard)
