@@ -17,6 +17,7 @@
 #include <map>
 
 #ifdef F355_STANDALONE
+#include "debug/f355_control_registers.h"
 #include "debug/f355_onchip.h"
 // Reset and serialize the same bytes as the standalone CPU.
 static auto& OnChipRAM = f355::onChip::bytes;
@@ -26,7 +27,9 @@ static std::array<u8, 0x2000> OnChipRAM;	// 8 KB
 
 //All registers are 4 byte aligned
 
+#ifndef F355_STANDALONE
 u32 CCN[18];
+#endif
 u32 UBC[9];
 u32 BSC[19];
 u32 DMAC[17];
@@ -37,6 +40,7 @@ u32 TMU[12];
 u32 SCI[8];
 u32 SCIF[10];
 
+#ifndef F355_STANDALONE
 #define SH4_REG_NAME(r) { r##_addr, #r },
 const std::map<u32, const char *> sh4_reg_names = {
 		SH4_REG_NAME(CCN_PTEH)
@@ -180,6 +184,8 @@ static const char *regName(u32 paddr)
 	else
 		return it->second;
 }
+
+#endif
 
 //Region P4
 //Read P4
@@ -386,6 +392,7 @@ void DYNACALL WriteMem_P4(u32 addr,T data)
 //**Area  7**
 //***********
 
+#ifndef F355_STANDALONE
 #define OUT_OF_RANGE(reg) INFO_LOG(SH4, "Out of range on register %s index %x", reg, addr)
 #define A7_REG_HASH(addr) (((addr) >> 16) & 0x1FFF)
 
@@ -563,7 +570,6 @@ void DYNACALL WriteMem_p4mmr(u32 addr, T data)
 //On Chip Ram
 //***********
 
-#ifndef F355_STANDALONE
 inline static u32 onChipRamOffset(u32 addr) {
 	return ((addr >> (CCN_CCR.OIX == 1 ? 13 : 1)) & 0x1000) | (addr & 0xfff);
 }
@@ -593,7 +599,11 @@ void sh4_mmr_init()
 {
 	//initialise Register structs
 	bsc.init();
+#ifdef F355_STANDALONE
+	f355::control::reset();
+#else
 	ccn.init();
+#endif
 	cpg.init();
 	dmac.init();
 	intc.init();
@@ -611,7 +621,11 @@ void sh4_mmr_reset(bool hard)
 	OnChipRAM = {};
 	//Reset register values
 	bsc.reset();
+#ifdef F355_STANDALONE
+	f355::control::reset();
+#else
 	ccn.reset();
+#endif
 	cpg.reset();
 	dmac.reset();
 	intc.reset();
@@ -637,7 +651,9 @@ void sh4_mmr_term()
 	intc.term();
 	dmac.term();
 	cpg.term();
+#ifndef F355_STANDALONE
 	ccn.term();
+#endif
 	bsc.term();
 }
 
@@ -664,8 +680,12 @@ void map_p4()
 	addrspace::handler p4arrays_handler = addrspaceRegisterHandlerTemplate(ReadMem_P4, WriteMem_P4);
 	addrspace::mapHandler(p4arrays_handler, 0xF0, 0xF7);
 	// sh4 system registers
+#ifdef F355_STANDALONE
+	f355::control::mapRegisters();
+#else
 	addrspace::handler p4mmr_handler = addrspaceRegisterHandlerTemplate(ReadMem_p4mmr, WriteMem_p4mmr);
 	addrspace::mapHandler(p4mmr_handler, 0xFF, 0xFF);
+#endif
 }
 
 namespace sh4
@@ -725,8 +745,12 @@ void deserialize(Deserializer& deser)
 
 	if (deser.version() <= Deserializer::V31)
 		deser.skip<int>();		// do_sqw index
+#ifdef F355_STANDALONE
+	f355::control::restore();
+#else
 	CCN_QACR_write<0>(0, CCN_QACR0.reg_data);
 	CCN_QACR_write<1>(0, CCN_QACR1.reg_data);
+#endif
 
 	deser >> (*p_sh4rcb).cntx;
 	if (deser.version() >= Deserializer::V19 && deser.version() < Deserializer::V21)
