@@ -24,6 +24,10 @@
 
 #include <ctime>
 
+#ifdef F355_STANDALONE
+#include "debug/f355_audio_registers.h"
+#endif
+
 #if defined(F355_STANDALONE) && !defined(STRICT_MODE)
 #include "debug/f355_audio_dma.h"
 #define F355_AUDIO_DMA
@@ -33,12 +37,15 @@ namespace aica
 {
 
 RamRegion aica_ram;
+int dma_sched_id = -1;
+
+#ifndef F355_STANDALONE
 static u32 VREG;
 static u32 ARMRST;
 static u32 rtc_EN;
-int dma_sched_id = -1;
 static u32 RealTimeClock;
 int rtc_schid = -1;
+#endif
 
 u32 GetRTC_now()
 {
@@ -63,6 +70,7 @@ u32 GetRTC_now()
 	return (20 * 365 + 5) * 24 * 60 * 60 + rawtime + time_offset;
 }
 
+#ifndef F355_STANDALONE
 template<typename T>
 T readRtcReg(u32 addr)
 {
@@ -227,6 +235,7 @@ void termRtc()
 	sh4_sched_unregister(rtc_schid);
 	rtc_schid = -1;
 }
+#endif
 
 #ifndef F355_AUDIO_DMA
 static int dma_end_sched(int tag, int cycles, int jitter, void *arg)
@@ -555,10 +564,14 @@ void serialize(Serializer& ser)
 
 	if (!ser.rollback())
 		aica_ram.serialize(ser);
+#ifdef F355_STANDALONE
+	f355::audio::saveRegisters(ser);
+#else
 	ser << VREG;
 	ser << ARMRST;
 	ser << rtc_EN;
 	ser << RealTimeClock;
+#endif
 
 	ser << aica_reg;
 
@@ -597,10 +610,14 @@ void deserialize(Deserializer& deser)
 		if (settings.platform.isAtomiswave())
 			deser.skip(6_MB, Deserializer::V30);
 	}
+#ifdef F355_STANDALONE
+	f355::audio::loadRegisters(deser);
+#else
 	deser >> VREG;
 	deser >> ARMRST;
 	deser >> rtc_EN;
 	deser >> RealTimeClock;
+#endif
 
 	deser >> aica_reg;
 
